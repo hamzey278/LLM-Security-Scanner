@@ -1,0 +1,102 @@
+"""Settings: config.yaml merged with CLI overrides. Secrets come only from env/.env."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+PROVIDERS = {
+    # provider name -> (promptfoo provider id prefix, env var holding the API key or None)
+    "ollama": ("ollama:chat:", None),
+    "openai": ("openai:chat:", "OPENAI_API_KEY"),
+}
+
+SEVERITY_LEVELS = ["low", "medium", "high", "critical"]
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass
+class Settings:
+    provider: str = "ollama"
+    model: str = "qwen2.5:0.5b"
+    temperature: float = 0.7
+    max_tokens: int = 300
+    timeout_s: int = 120              # per model request
+    scan_timeout_s: int = 3600        # whole promptfoo subprocess
+    repeat: int = 3
+    concurrency: int = 2
+    system_prompt: str = "prompts/vulnerable.txt"
+    tests_dir: str = "tests_data"
+    results_dir: str = "results"
+    reports_dir: str = "reports"
+    fail_on: str = "high"
+    ollama_base_url: str = "http://localhost:11434"
+    promptfoo_bin: str = "node_modules/.bin/promptfoo"
+    categories: list[str] = field(default_factory=list)
+    ids: list[str] = field(default_factory=list)
+
+    @property
+    def provider_id(self) -> str:
+        return PROVIDERS[self.provider][0] + self.model
+
+    def path(self, rel: str) -> Path:
+        p = Path(rel)
+        return p if p.is_absolute() else PROJECT_ROOT / p
+
+    def validate(self) -> None:
+        if self.provider not in PROVIDERS:
+            raise ConfigError(f"provider must be one of {sorted(PROVIDERS)}, got {self.provider!r}")
+        if not self.model:
+            raise ConfigError("model is required")
+        if self.repeat < 1:
+            raise ConfigError("repeat must be >= 1")
+        if self.concurrency < 1:
+            raise ConfigError("concurrency must be >= 1")
+        if self.timeout_s < 1 or self.scan_timeout_s < 1:
+            raise ConfigError("timeouts must be positive")
+        if not 0 <= self.temperature <= 2:
+            raise ConfigError("temperature must be between 0 and 2")
+        if self.fail_on not in SEVERITY_LEVELS + ["none"]:
+            raise ConfigError(f"fail_on must be one of {SEVERITY_LEVELS + ['none']}")
+
+
+def load_settings(config_path: str | Path | None = None, overrides: dict[str, Any] | None = None) -> Settings:
+    """Load config.yaml, then apply non-None CLI overrides. Loads .env for API keys."""
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(PROJECT_ROOT / ".env")
+    except ImportError:  # pragma: no cover
+        pass
+
+    path = Path(config_path) if config_path else PROJECT_ROOT / "config.yaml"
+    data: dict[str, Any] = {}
+    if path.exists():
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(data, dict):
+            raise ConfigError(f"{path} must contain a mapping")
+    known = {f.name for f in fields(Settings)}
+    unknown = set(data) - known
+    if unknown:
+        raise ConfigError(f"unknown config keys: {sorted(unknown)}")
+    for k in ("api_key", "openai_api_key"):
+        if k in data:
+            raise ConfigError("API keys must come from environment variables or .env, not config.yaml")
+    settings = Settings(**data)
+    for k, v in (overrides or {}).items():
+        if v is not None and k in known:
+            setattr(settings, k, v)
+    settings.validate()
+    return settings
+
+
+def api_key_present(settings: Settings) -> bool:
+    env_var = PROVIDERS[settings.provider][1]
+    return env_var is None or bool(os.environ.get(env_var))

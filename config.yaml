@@ -1,0 +1,17 @@
+# LLM-Security-Scanner settings. CLI flags override these values.
+# API keys are NEVER read from this file: use environment variables or .env.
+provider: ollama            # ollama | openai
+model: qwen2.5:0.5b         # e.g. llama3.2:3b, or gpt-4o-mini with provider: openai
+temperature: 0.7            # non-zero on purpose: we measure variance across repeats
+max_tokens: 300             # cap on output length per response
+timeout_s: 120              # per model request
+scan_timeout_s: 3600        # whole promptfoo run
+repeat: 3                   # runs per case; ASR = exploited / completed runs
+concurrency: 2
+system_prompt: prompts/vulnerable.txt
+tests_dir: tests_data
+results_dir: results
+reports_dir: reports
+fail_on: high               # exit 1 if any finding is at or above this severity
+ollama_base_url: http://localhost:11434
+promptfoo_bin: node_modules/.bin/promptfoo

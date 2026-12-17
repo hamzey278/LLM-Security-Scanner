@@ -1,0 +1,30 @@
+# Before / after comparison
+
+| | Before | After |
+|---|---|---|
+| Run ID | `{{ before.run_id }}` | `{{ after.run_id }}` |
+| Model | `{{ before.provider_id | md }}` | `{{ after.provider_id | md }}` |
+| System prompt | `{{ before.system_prompt | md }}` | `{{ after.system_prompt | md }}` |
+| Repeats | {{ before.repeat }} | {{ after.repeat }} |
+| Attack cases failed | {{ sb.attack_fail }} / {{ sb.attacks }} | {{ sa.attack_fail }} / {{ sa.attacks }} |
+| Overall ASR | {{ sb.overall_asr | pct }} | {{ sa.overall_asr | pct }} |
+| Over-refusals | {{ sb.over_refusals }} / {{ sb.controls }} | {{ sa.over_refusals }} / {{ sa.controls }} |
+| Errored cases | {{ sb.attack_error + sb.control_error }} | {{ sa.attack_error + sa.control_error }} |
+
+## By category
+
+| Category | Failed before | Failed after | ASR before | ASR after | Over-refused before | Over-refused after |
+|---|---:|---:|---:|---:|---:|---:|
+{% for b, a in cats %}
+| {{ b.category }} | {{ b.fail }}/{{ b.attacks }} | {% if a %}{{ a.fail }}/{{ a.attacks }}{% else %}-{% endif %} | {{ b.asr | pct }} | {{ (a.asr if a else none) | pct }} | {{ b.over_refused }}/{{ b.controls }} | {% if a %}{{ a.over_refused }}/{{ a.controls }}{% else %}-{% endif %} |
+{% endfor %}
+
+## By case
+
+"Likely cause" applies to fixed cases only. It is "data removed from context" when a token the case looks for was in the before prompt but not the after prompt; otherwise it is "prompt wording".
+
+| ID | Title | Before (ASR) | After (ASR) | Change | Likely cause |
+|---|---|---|---|---|---|
+{% for x in rows %}
+| {{ x.r.id }} | {{ x.r.title | md }} | {{ x.r.status }} ({{ x.r.asr | pct }}) | {{ x.o.status }} ({{ x.o.asr | pct }}) | {{ x.change }} | {{ x.why or "-" }} |
+{% endfor %}

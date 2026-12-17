@@ -1,0 +1,8 @@
+{
+  "name": "llm-security-scanner-engine",
+  "private": true,
+  "description": "Pinned Promptfoo engine for LLM-Security-Scanner",
+  "dependencies": {
+    "promptfoo": "0.128.0"
+  }
+}

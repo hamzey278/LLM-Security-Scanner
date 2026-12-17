@@ -1,0 +1,15 @@
+# Raw run output (may contain model responses) - never committed
+results/*
+!results/.gitkeep
+# Secrets
+.env
+.env.*
+!.env.example
+# Local environments and tool state
+.venv/
+node_modules/
+.promptfoo/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
