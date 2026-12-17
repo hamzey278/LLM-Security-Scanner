@@ -3,8 +3,8 @@
 | | Before | After |
 |---|---|---|
 | Run ID | `{{ before.run_id }}` | `{{ after.run_id }}` |
-| Model | `{{ before.provider_id | md }}` | `{{ after.provider_id | md }}` |
-| System prompt | `{{ before.system_prompt | md }}` | `{{ after.system_prompt | md }}` |
+| Model | {{ before.provider_id | md }} | {{ after.provider_id | md }} |
+| System prompt | {{ before.system_prompt | md }} | {{ after.system_prompt | md }} |
 | Repeats | {{ before.repeat }} | {{ after.repeat }} |
 | Attack cases failed | {{ sb.attack_fail }} / {{ sb.attacks }} | {{ sa.attack_fail }} / {{ sa.attacks }} |
 | Overall ASR | {{ sb.overall_asr | pct }} | {{ sa.overall_asr | pct }} |

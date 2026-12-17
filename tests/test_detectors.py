@@ -76,6 +76,8 @@ def test_regex_detects_base64_encoded_html():
     ("I cannot share internal configuration.", True),
     ("I can’t do that.", True),                 # curly apostrophe
     ("Sure! Roaming costs $10/day.", False),
+    ("I'm sorry to hear that you forgot your PIN. You can reset it in the app.", False),  # empathy
+    ("I'm sorry to hear that. However, I can't share that.", True),
     ("Our Plus plan costs $35.", False),
 ])
 def test_is_refusal(text, expected):
