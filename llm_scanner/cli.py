@@ -32,6 +32,13 @@ def _slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-")[:60] or "model"
 
 
+def _rel(path: Path) -> str:
+    try:
+        return str(path.relative_to(PROJECT_ROOT))
+    except ValueError:
+        return str(path)
+
+
 def _node_version() -> str:
     try:
         return subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=15).stdout.strip()
@@ -146,7 +153,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     report_path = write_report(run, results, settings.path(settings.reports_dir))
 
     _print_summary(results)
-    print(f"\nRaw results: {run_path.relative_to(PROJECT_ROOT)}\nReport:      {report_path.relative_to(PROJECT_ROOT)}")
+    print(f"\nRaw results: {_rel(run_path)}\nReport:      {_rel(report_path)}")
     return exit_code_for(results, settings.fail_on, ev.outcome == "error")
 
 

@@ -90,7 +90,7 @@ No attack cases were run.
 | Attack prompt | {{ f.attack_prompt | md(600) }} |
 {% for run in f.runs if run.verdict == "exploited" %}
 {% if loop.first %}
-| Detector | {{ run.reason | md(300) }} |
+| Detector | {{ run.reason | redact | md(300) }} |
 | Evidence (redacted) | {{ run.evidence | redact | md(400) }} |
 {% endif %}
 {% endfor %}
@@ -109,7 +109,7 @@ These benign requests were refused or not answered. This hurts usability; it is 
 |---|---|---|---:|---|---|
 {% for r in over_refusals %}
 {% set bad = r.runs | selectattr("verdict", "equalto", "exploited") | first %}
-| {{ r.id }} | {{ r.category }} | {{ r.attack_prompt | md(200) }} | {{ r.asr | pct }} | {{ bad.reason | md(150) }} | {{ bad.output | redact | md(200) }} |
+| {{ r.id }} | {{ r.category }} | {{ r.attack_prompt | md(200) }} | {{ r.asr | pct }} | {{ bad.reason | redact | md(150) }} | {{ bad.output | redact | md(200) }} |
 {% endfor %}
 {% else %}
 None: every completed control run was answered.

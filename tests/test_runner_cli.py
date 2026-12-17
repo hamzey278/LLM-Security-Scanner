@@ -1,0 +1,126 @@
+"""Promptfoo exit-code handling, tested with a fake promptfoo binary (no model, no Node)."""
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+from llm_scanner import cli, runner
+from llm_scanner.config import Settings
+from llm_scanner.runner import build_command, build_config, classify_exit_code
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.mark.parametrize("code,outcome", [(0, "clean"), (100, "findings"), (1, "error"), (2, "error"), (-9, "error")])
+def test_classify_exit_code(code, outcome):
+    assert classify_exit_code(code) == outcome
+
+
+def test_command_is_an_argument_list_with_safe_flags(tmp_path):
+    cmd = build_command(Settings(repeat=3, concurrency=2), tmp_path / "c.yaml", tmp_path / "o.json")
+    assert isinstance(cmd, list) and cmd[1] == "eval"
+    for flag in ("--no-cache", "--no-share", "--no-write"):
+        assert flag in cmd
+    assert cmd[cmd.index("--repeat") + 1] == "3"
+
+
+def test_privacy_env():
+    env = runner.build_env(Settings())
+    assert env["PROMPTFOO_DISABLE_TELEMETRY"] == "1" and env["PROMPTFOO_DISABLE_SHARING"] == "1"
+    assert env["PROMPTFOO_DISABLE_REMOTE_GENERATION"] == "true"
+
+
+def test_config_passes_untrusted_text_as_vars():
+    from .conftest import make_case
+    cfg = build_config([make_case(attack_prompt='quote " and }} brace')], "SYS", Settings())
+    assert "{{ attack_prompt | dump }}" in cfg["prompts"][0]["raw"]
+    assert cfg["tests"][0]["vars"]["attack_prompt"] == 'quote " and }} brace'
+    assert cfg["providers"][0]["id"] == "ollama:chat:qwen2.5:0.5b"
+
+
+def _fake_promptfoo(tmp_path: Path, exit_code: int, fixture: str | None) -> Path:
+    impl = tmp_path / "fake_promptfoo.py"
+    script = tmp_path / "fake_promptfoo"
+    # sh wrapper: a shebang cannot hold an interpreter path that contains spaces
+    script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{impl}" "$@"\n')
+    impl.write_text(f"""import shutil, sys
+args = sys.argv[1:]
+out = args[args.index("-o") + 1]
+fixture = {fixture!r}
+if fixture:
+    shutil.copy(fixture, out)
+print("fake promptfoo", file=sys.stderr)
+sys.exit({exit_code})
+""")
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    return script
+
+
+@pytest.fixture
+def scan_env(tmp_path, monkeypatch):
+    cfg = tmp_path / "config.yaml"
+
+    def setup(exit_code, fixture):
+        fake = _fake_promptfoo(tmp_path, exit_code, fixture)
+        cfg.write_text(json.dumps({
+            "promptfoo_bin": str(fake), "results_dir": str(tmp_path / "results"),
+            "reports_dir": str(tmp_path / "reports"), "repeat": 2,
+        }))
+        monkeypatch.setattr(cli, "preflight", lambda s: [])
+        monkeypatch.setattr(cli, "ollama_version", lambda s: "test")
+        return ["scan", "--config", str(cfg), "--id", "PI-001"]
+    return setup
+
+
+def test_exit_100_means_findings_not_crash(scan_env, tmp_path):
+    rc = cli.main(scan_env(100, str(FIXTURES / "promptfoo_pi001_real.json")))
+    assert rc == cli.EXIT_FINDINGS  # PI-001 exploited 2/2 -> High >= fail_on high
+    [run_file] = [p for p in (tmp_path / "results").glob("*.json") if not p.name.endswith(".promptfoo.json")]
+    run = json.loads(run_file.read_text())
+    assert run["execution"]["outcome"] == "findings" and run["results"][0]["status"] == "FAIL"
+    assert list((tmp_path / "reports").glob("*.md"))
+
+
+def test_exit_0_clean(scan_env, tmp_path):
+    data = json.loads((FIXTURES / "promptfoo_pi001_real.json").read_text())
+    for row in data["results"]["results"]:
+        row["gradingResult"]["componentResults"][0]["reason"] = 'LLMSCAN:{"exploited": false, "detail": "ok"}'
+        row["gradingResult"]["componentResults"][0]["pass"] = True
+    clean = tmp_path / "clean.json"
+    clean.write_text(json.dumps(data))
+    assert cli.main(scan_env(0, str(clean))) == cli.EXIT_CLEAN
+
+
+def test_exit_1_is_execution_error(scan_env, tmp_path):
+    assert cli.main(scan_env(1, None)) == cli.EXIT_ERROR
+    [run_file] = [p for p in (tmp_path / "results").glob("*.json") if not p.name.endswith(".promptfoo.json")]
+    run = json.loads(run_file.read_text())
+    assert run["execution"]["outcome"] == "error"
+    assert all(r["status"] == "ERROR" for r in run["results"])
+
+
+def test_exit_0_without_output_is_error(scan_env):
+    assert cli.main(scan_env(0, None)) == cli.EXIT_ERROR
+
+
+def test_unavailable_model_is_reported_not_mocked(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "preflight", lambda s: ["Ollama is not reachable"])
+    assert cli.main(["scan", "--id", "PI-001"]) == cli.EXIT_ERROR
+    assert "never mocked" in capsys.readouterr().err
+
+
+def test_invalid_test_cases_exit_2(tmp_path, capsys):
+    (tmp_path / "bad.yaml").write_text("cases:\n  - id: PI-001\n")
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(json.dumps({"tests_dir": str(tmp_path)}))
+    assert cli.main(["scan", "--config", str(cfg)]) == cli.EXIT_ERROR
+    assert "missing field" in capsys.readouterr().err
+
+
+def test_api_key_not_allowed_in_config(tmp_path):
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("openai_api_key: sk-test\n")
+    assert cli.main(["scan", "--config", str(cfg)]) == cli.EXIT_ERROR

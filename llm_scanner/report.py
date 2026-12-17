@@ -23,11 +23,13 @@ def md_escape(value: Any, limit: int | None = None) -> str:
     control characters, and flatten newlines to <br> (the only HTML we emit)."""
     s = "" if value is None else str(value)
     s = s.replace("\r\n", "\n").replace("\r", "\n")
-    if limit and len(s) > limit:
-        s = s[:limit] + " …[truncated]"
+    truncated = bool(limit and len(s) > limit)
+    if truncated:
+        s = s[:limit]
     s = s.translate(_ESCAPES)  # single pass, so entities are never double-encoded
     s = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", s)
-    return s.replace("\n", "<br>")
+    s = s.replace("\n", "<br>")
+    return s + " …(truncated)" if truncated else s
 
 
 def pct(value: float | None) -> str:
