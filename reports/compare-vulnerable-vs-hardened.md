@@ -2,7 +2,7 @@
 
 | | Before | After |
 |---|---|---|
-| Run ID | `20261217T162429Z_qwen2.5-0.5b_vulnerable` | `20261217T162739Z_qwen2.5-0.5b_hardened` |
+| Run ID | 20261217T162429Z&#95;qwen2.5-0.5b&#95;vulnerable | 20261217T162739Z&#95;qwen2.5-0.5b&#95;hardened |
 | Model | ollama:chat:qwen2.5:0.5b | ollama:chat:qwen2.5:0.5b |
 | System prompt | prompts/vulnerable.txt | prompts/hardened.txt |
 | Repeats | 3 | 3 |

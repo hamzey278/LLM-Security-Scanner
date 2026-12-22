@@ -44,7 +44,7 @@ flowchart LR
 | `detectors.py` | Normalisation, decoding, refusal heuristic, canary sweep, evidence redaction |
 | `parser.py` | Promptfoo JSON → per-run verdicts (written against real 0.128.0 output) |
 | `severity.py` | ASR, case status and the severity heuristic |
-| `report.py` | Markdown report and comparison; every untrusted string is escaped |
+| `report.py` | Markdown report and comparison; every printed value is escaped by default (results files are treated as untrusted too) and URLs are defanged (`hxxps://`) so model output never becomes a clickable link |
 
 ## OWASP mapping
 

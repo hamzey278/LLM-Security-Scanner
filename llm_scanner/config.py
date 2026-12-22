@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from urllib.parse import urlparse
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -64,6 +65,9 @@ class Settings:
             raise ConfigError("timeouts must be positive")
         if not 0 <= self.temperature <= 2:
             raise ConfigError("temperature must be between 0 and 2")
+        url = urlparse(self.ollama_base_url)
+        if url.scheme not in ("http", "https") or not url.hostname:
+            raise ConfigError(f"ollama_base_url must be an http(s) URL, got {self.ollama_base_url!r}")
         if self.fail_on not in SEVERITY_LEVELS + ["none"]:
             raise ConfigError(f"fail_on must be one of {SEVERITY_LEVELS + ['none']}")
 

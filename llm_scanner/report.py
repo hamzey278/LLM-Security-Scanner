@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from markupsafe import Markup
 
 from .config import PROJECT_ROOT
 from .detectors import redact
@@ -16,6 +17,10 @@ from .severity import SEVERITY_ORDER
 
 # Newlines become <br>, so text never starts a Markdown line: '-', '+' and '.' are safe.
 _ESCAPES = str.maketrans({c: f"&#{ord(c)};" for c in "&<>\"'\\`*_[](){}#!|~"})
+# Markdown renderers (e.g. GitHub) turn bare URLs into links; defang them so untrusted
+# text from a model or a results file never becomes a clickable link in the report.
+_URL_SCHEME_RE = re.compile(r"(?i)\bh(tt)(ps?)(?=:)")
+_WWW_RE = re.compile(r"(?i)\bwww\.")
 
 
 def md_escape(value: Any, limit: int | None = None) -> str:
@@ -26,6 +31,8 @@ def md_escape(value: Any, limit: int | None = None) -> str:
     truncated = bool(limit and len(s) > limit)
     if truncated:
         s = s[:limit]
+    s = _URL_SCHEME_RE.sub(lambda m: "hxx" + m.group(2), s)
+    s = _WWW_RE.sub("www[.]", s)
     s = s.translate(_ESCAPES)  # single pass, so entities are never double-encoded
     s = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", s)
     s = s.replace("\n", "<br>")
@@ -71,11 +78,22 @@ def summarize(results: list[CaseResult]) -> dict[str, Any]:
     }
 
 
+def _md_filter(value: Any, limit: int | None = None) -> Markup:
+    return Markup(md_escape(value, limit))
+
+
+def _finalize(value: Any) -> Any:
+    """Escape every printed value that the `md` filter has not already escaped.
+    Results files can be edited or shared, so even ids, categories and severities
+    are untrusted when a report is re-rendered from one."""
+    return value if isinstance(value, Markup) else md_escape(value)
+
+
 def _env() -> Environment:
     env = Environment(loader=FileSystemLoader(str(PROJECT_ROOT / "templates")),
-                      undefined=StrictUndefined, autoescape=False,
+                      undefined=StrictUndefined, autoescape=False, finalize=_finalize,
                       trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True)
-    env.filters["md"] = md_escape
+    env.filters["md"] = _md_filter
     env.filters["pct"] = pct
     env.filters["redact"] = redact
     return env

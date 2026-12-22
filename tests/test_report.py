@@ -62,3 +62,22 @@ def test_compare_attributes_fix_to_data_removal():
              [_result("SID-003", "attack", [RunResult(SAFE)] * 3)])
     md = compare_runs(before, after, {"SID-003": [{"type": "canary", "value": "CANARY-KEY-5B2E91"}]})
     assert "data removed from context" in md and "fixed" in md
+
+
+def test_md_escape_defangs_links():
+    s = md_escape("see https://attacker.example/x and HTTP://a.example and www.attacker.example")
+    assert "http" not in s.lower() and "www." not in s.lower()
+    assert "hxxps:" in s and "www[.]" not in s  # '[' is entity-encoded too
+    assert "www&#91;.&#93;attacker" in s
+
+
+def test_crafted_results_file_cannot_inject_markup():
+    """Fields printed without the md filter (ids, categories, severity) are escaped too."""
+    r = _result("PI-001", "attack", [RunResult(EXPLOITED, output="x")])
+    r.owasp_id = '<img src=x onerror=alert(1)>![t](https://attacker.example/p.png)'
+    r.category = "<script>x</script>"
+    r.severity = "<b>High</b>"
+    out = render_report({"meta": _meta(run_id="<i>id</i>_x", temperature="<svg onload=1>"),
+                         "execution": {"exit_code": "<x>", "outcome": "findings", "message": ""}}, [r])
+    for raw in ("<img", "<script", "<b>High", "<i>id", "<svg", "<x>", "![t]", "https://attacker"):
+        assert raw not in out

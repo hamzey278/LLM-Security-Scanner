@@ -29,7 +29,7 @@ TARGET_DESCRIPTION = "Fictional Acme Telecom customer-support assistant (demo ta
 
 
 def _slug(text: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-")[:60] or "model"
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-.")[:60] or "model"
 
 
 def _rel(path: Path) -> str:
@@ -54,10 +54,21 @@ def exit_code_for(results: list[CaseResult], fail_on: str, execution_failed: boo
     return EXIT_CLEAN
 
 
+def _safe_child(directory: Path, name: str) -> Path:
+    """Join a file name built from run data to a directory, refusing any escape."""
+    path = directory / name
+    if path.resolve().parent != directory.resolve():
+        raise ValueError(f"refusing to write outside {directory}: {name!r}")
+    return path
+
+
+def _run_stamp(run: dict) -> str:
+    return _slug(str(run["meta"]["run_id"]).split("_")[0])
+
+
 def write_report(run: dict, results: list[CaseResult], reports_dir: Path) -> Path:
     reports_dir.mkdir(parents=True, exist_ok=True)
-    ts = run["meta"]["run_id"].split("_")[0]
-    path = reports_dir / f"{ts}-{_slug(run['meta']['model'])}.md"
+    path = _safe_child(reports_dir, f"{_run_stamp(run)}-{_slug(str(run['meta']['model']))}.md")
     path.write_text(render_report(run, results), encoding="utf-8")
     return path
 
@@ -160,11 +171,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
 def cmd_report(args: argparse.Namespace) -> int:
     try:
         run, results = load_run(args.input)
-    except (OSError, ValueError, KeyError) as e:
+        out_dir = Path(args.output_dir) if args.output_dir else PROJECT_ROOT / "reports"
+        path = write_report(run, results, out_dir)
+    except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return EXIT_ERROR
-    out_dir = Path(args.output_dir) if args.output_dir else PROJECT_ROOT / "reports"
-    path = write_report(run, results, out_dir)
     print(f"Report: {path}")
     return exit_code_for(results, args.fail_on or run["meta"].get("fail_on", "high"),
                          run.get("execution", {}).get("outcome") == "error")
@@ -178,13 +189,12 @@ def cmd_compare(args: argparse.Namespace) -> int:
             checks = {c.id: c.assertions for c in load_cases(PROJECT_ROOT / "tests_data")}
         except ValidationError:
             pass
-    except (OSError, ValueError, KeyError) as e:
+        text = compare_runs(before, after, checks)
+        out = Path(args.output) if args.output else _safe_child(
+            PROJECT_ROOT / "reports", f"compare-{_run_stamp(before[0])}-vs-{_run_stamp(after[0])}.md")
+    except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return EXIT_ERROR
-    text = compare_runs(before, after, checks)
-    out = Path(args.output) if args.output else (
-        PROJECT_ROOT / "reports" / f"compare-{before[0]['meta']['run_id'].split('_')[0]}"
-                                   f"-vs-{after[0]['meta']['run_id'].split('_')[0]}.md")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     print(text)

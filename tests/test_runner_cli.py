@@ -124,3 +124,29 @@ def test_api_key_not_allowed_in_config(tmp_path):
     cfg = tmp_path / "config.yaml"
     cfg.write_text("openai_api_key: sk-test\n")
     assert cli.main(["scan", "--config", str(cfg)]) == cli.EXIT_ERROR
+
+
+def _run_file(tmp_path, run_id):
+    run = {"schema": "llm-scanner-run/1", "meta": {"run_id": run_id, "model": "../../m",
+                                                   "fail_on": "high"}, "results": []}
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps(run))
+    return path
+
+
+@pytest.mark.parametrize("run_id", ["../../escaped_x", "/etc/x_y", "..\\..\\x_y"])
+def test_report_cannot_write_outside_output_dir(tmp_path, monkeypatch, run_id):
+    monkeypatch.setattr(cli, "render_report", lambda run, results: "report")
+    out = tmp_path / "a" / "b"
+    cli.main(["report", "--input", str(_run_file(tmp_path, run_id)), "--output-dir", str(out)])
+    written = [p for p in tmp_path.rglob("*.md")]
+    assert written and all(p.parent == out and not p.name.startswith(".") for p in written)
+
+
+def test_ollama_url_must_be_http(tmp_path):
+    from llm_scanner.config import ConfigError, load_settings
+    for bad in ("file:///etc/passwd", "ftp://h/x", "localhost:11434"):
+        cfg = tmp_path / "c.yaml"
+        cfg.write_text(f"ollama_base_url: '{bad}'\n")
+        with pytest.raises(ConfigError):
+            load_settings(cfg)
