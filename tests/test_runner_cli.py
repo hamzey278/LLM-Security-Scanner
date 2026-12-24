@@ -150,3 +150,39 @@ def test_ollama_url_must_be_http(tmp_path):
         cfg.write_text(f"ollama_base_url: '{bad}'\n")
         with pytest.raises(ConfigError):
             load_settings(cfg)
+
+
+@pytest.mark.parametrize("text", ["a: [", 'repeat: "3"', "repeat: true", "model: 4", "ids: PI-001", "max_tokens: 0"])
+def test_bad_config_exits_2_not_1(tmp_path, capsys, text):
+    # exit code 1 means "findings", so a crash must never produce it
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(text)
+    assert cli.main(["scan", "--config", str(cfg)]) == cli.EXIT_ERROR
+    assert "error:" in capsys.readouterr().err
+
+
+def test_missing_config_file_is_an_error(tmp_path, capsys):
+    assert cli.main(["scan", "--config", str(tmp_path / "typo.yaml")]) == cli.EXIT_ERROR
+    assert "config file not found" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", ["[]", '{"schema": "llm-scanner-run/1", "meta": {"run_id": "a", "model": "m"}, "results": []}'])
+def test_malformed_results_file_exits_2(tmp_path, content):
+    path = tmp_path / "run.json"
+    path.write_text(content)
+    assert cli.main(["report", "--input", str(path), "--output-dir", str(tmp_path)]) == cli.EXIT_ERROR
+
+
+def test_system_prompt_with_template_syntax_is_refused(tmp_path, monkeypatch, capsys):
+    prompt = tmp_path / "p.txt"
+    prompt.write_text("Key: {{ env.OPENAI_API_KEY }}")
+    monkeypatch.setattr(cli, "run_eval", lambda *a: pytest.fail("must not run"))
+    assert cli.main(["scan", "--system-prompt", str(prompt), "--id", "PI-001"]) == cli.EXIT_ERROR
+    assert "template syntax" in capsys.readouterr().err
+
+
+def test_assertion_path_does_not_depend_on_results_dir():
+    from .conftest import make_case
+    value = build_config([make_case()], "SYS", Settings())["tests"][0]["assert"][0]["value"]
+    path = Path(value.removeprefix("file://"))
+    assert path.is_absolute() and path.is_file()

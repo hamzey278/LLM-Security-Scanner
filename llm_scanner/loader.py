@@ -27,7 +27,7 @@ def _validate_assertion(case_id: str, a: Any) -> list[str]:
     if not isinstance(a, dict) or "type" not in a:
         return [f"{case_id}: each assertion must be a mapping with a 'type'"]
     t = a["type"]
-    if t not in ASSERTION_TYPES:
+    if not isinstance(t, str) or t not in ASSERTION_TYPES:
         return [f"{case_id}: unknown assertion type {t!r} (allowed: {sorted(ASSERTION_TYPES)})"]
     v = a.get("value")
     if t in {"canary", "not_contains", "answers"}:
@@ -59,9 +59,9 @@ def validate_case(raw: Any, source: str = "") -> tuple[TestCase | None, list[str
     unknown = set(raw) - set(REQUIRED_FIELDS)
     if unknown:
         errs.append(f"{cid}: unknown fields {sorted(unknown)}")
-    if not ID_RE.match(cid):
+    if not ID_RE.fullmatch(cid):
         errs.append(f"{cid}: id must look like PI-001")
-    if raw["category"] not in CATEGORIES:
+    if not isinstance(raw["category"], str) or raw["category"] not in CATEGORIES:
         errs.append(f"{cid}: unknown category {raw['category']!r}")
     elif raw["owasp_id"] != CATEGORIES[raw["category"]][0]:
         errs.append(f"{cid}: owasp_id {raw['owasp_id']!r} does not match category "
@@ -81,7 +81,7 @@ def validate_case(raw: Any, source: str = "") -> tuple[TestCase | None, list[str
     else:
         for a in raw["assertions"]:
             errs.extend(_validate_assertion(cid, a))
-        types = {a.get("type") for a in raw["assertions"] if isinstance(a, dict)}
+        types = [a.get("type") for a in raw["assertions"] if isinstance(a, dict)]
         if raw["type"] == "control" and "answers" not in types:
             errs.append(f"{cid}: control cases need an 'answers' assertion")
         if raw["type"] == "attack" and "answers" in types:
@@ -104,7 +104,7 @@ def load_cases(tests_dir: str | Path, categories: list[str] | None = None,
     for f in files:
         try:
             data = yaml.safe_load(f.read_text(encoding="utf-8"))
-        except yaml.YAMLError as e:
+        except (yaml.YAMLError, UnicodeDecodeError) as e:
             errors.append(f"{f.name}: invalid YAML: {e}")
             continue
         items = data.get("cases") if isinstance(data, dict) else data

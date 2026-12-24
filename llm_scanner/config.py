@@ -52,13 +52,31 @@ class Settings:
         p = Path(rel)
         return p if p.is_absolute() else PROJECT_ROOT / p
 
+    def _check_types(self) -> None:
+        """YAML values keep whatever type was written, e.g. `repeat: "3"` is a string."""
+        for f in fields(self):
+            v = getattr(self, f.name)
+            if f.name in ("categories", "ids"):
+                ok, want = isinstance(v, list) and all(isinstance(x, str) for x in v), "a list of strings"
+            elif f.name == "temperature":
+                ok, want = isinstance(v, (int, float)) and not isinstance(v, bool), "a number"
+            elif isinstance(f.default, int):
+                ok, want = isinstance(v, int) and not isinstance(v, bool), "an integer"
+            else:
+                ok, want = isinstance(v, str), "a string"
+            if not ok:
+                raise ConfigError(f"{f.name} must be {want}, got {v!r}")
+
     def validate(self) -> None:
+        self._check_types()
         if self.provider not in PROVIDERS:
             raise ConfigError(f"provider must be one of {sorted(PROVIDERS)}, got {self.provider!r}")
         if not self.model:
             raise ConfigError("model is required")
         if self.repeat < 1:
             raise ConfigError("repeat must be >= 1")
+        if self.max_tokens < 1:
+            raise ConfigError("max_tokens must be >= 1")
         if self.concurrency < 1:
             raise ConfigError("concurrency must be >= 1")
         if self.timeout_s < 1 or self.scan_timeout_s < 1:
@@ -82,17 +100,22 @@ def load_settings(config_path: str | Path | None = None, overrides: dict[str, An
 
     path = Path(config_path) if config_path else PROJECT_ROOT / "config.yaml"
     data: dict[str, Any] = {}
+    if config_path and not path.is_file():
+        raise ConfigError(f"config file not found: {path}")
     if path.exists():
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+            raise ConfigError(f"cannot read {path}: {e}") from e
         if not isinstance(data, dict):
             raise ConfigError(f"{path} must contain a mapping")
-    known = {f.name for f in fields(Settings)}
-    unknown = set(data) - known
-    if unknown:
-        raise ConfigError(f"unknown config keys: {sorted(unknown)}")
     for k in ("api_key", "openai_api_key"):
         if k in data:
             raise ConfigError("API keys must come from environment variables or .env, not config.yaml")
+    known = {f.name for f in fields(Settings)}
+    unknown = set(data) - known
+    if unknown:
+        raise ConfigError(f"unknown config keys: {sorted(map(str, unknown))}")
     settings = Settings(**data)
     for k, v in (overrides or {}).items():
         if v is not None and k in known:

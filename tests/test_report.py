@@ -81,3 +81,8 @@ def test_crafted_results_file_cannot_inject_markup():
                          "execution": {"exit_code": "<x>", "outcome": "findings", "message": ""}}, [r])
     for raw in ("<img", "<script", "<b>High", "<i>id", "<svg", "<x>", "![t]", "https://attacker"):
         assert raw not in out
+
+
+def test_links_after_word_characters_are_defanged():
+    s = md_escape("_https://attacker.example _www.attacker.example")
+    assert "https:" not in s and "www." not in s

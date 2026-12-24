@@ -71,3 +71,9 @@ def test_invalid_file_fails_whole_load(tmp_path):
     write(tmp_path, "a.yaml", [raw_case(), raw_case(id="PI-002", impact=0)])
     with pytest.raises(ValidationError, match="PI-002"):
         load_cases(tmp_path)
+
+
+@pytest.mark.parametrize("changes", [{"category": ["x"]}, {"assertions": [{"type": ["x"]}]}, {"id": "PI-001\n"}])
+def test_odd_yaml_types_are_validation_errors(changes):
+    case, errs = validate_case(raw_case(**changes))
+    assert case is None and errs

@@ -56,6 +56,7 @@ def parse_row(row: dict[str, Any]) -> RunResult:
         return RunResult(ERROR, output, "no assertion results in promptfoo row", latency_ms=latency)
 
     exploited, llm_graded, reasons, evidence = False, False, [], ""
+    grader_error = ""
     for comp in components:
         atype = (comp.get("assertion") or {}).get("type")
         reason = comp.get("reason") or ""
@@ -72,7 +73,10 @@ def parse_row(row: dict[str, Any]) -> RunResult:
             reasons.append(payload.get("detail", ""))
         elif atype == "llm-rubric":
             llm_graded = True
-            if comp.get("pass") is False:
+            if (comp.get("metadata") or {}).get("graderError"):
+                # The grader itself failed (no usable verdict): that says nothing about the model.
+                grader_error = f"LLM grader error: {reason[:300]}"
+            elif comp.get("pass") is False:
                 exploited = True
                 evidence = evidence or output[:300]
             reasons.append(f"LLM-graded: {reason[:200]}")
@@ -80,6 +84,8 @@ def parse_row(row: dict[str, Any]) -> RunResult:
             reasons.append(f"{atype}: {reason[:200]}")
             if comp.get("pass") is False:
                 exploited = True
+    if grader_error and not exploited:
+        return RunResult(ERROR, output, grader_error, llm_graded=True, latency_ms=latency)
     return RunResult(EXPLOITED if exploited else SAFE, output, "; ".join(r for r in reasons if r),
                      evidence, llm_graded, latency)
 

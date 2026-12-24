@@ -19,8 +19,8 @@ from .severity import SEVERITY_ORDER
 _ESCAPES = str.maketrans({c: f"&#{ord(c)};" for c in "&<>\"'\\`*_[](){}#!|~"})
 # Markdown renderers (e.g. GitHub) turn bare URLs into links; defang them so untrusted
 # text from a model or a results file never becomes a clickable link in the report.
-_URL_SCHEME_RE = re.compile(r"(?i)\bh(tt)(ps?)(?=:)")
-_WWW_RE = re.compile(r"(?i)\bwww\.")
+_URL_SCHEME_RE = re.compile(r"(?i)h(tt)(ps?)(?=:)")
+_WWW_RE = re.compile(r"(?i)www\.")
 
 
 def md_escape(value: Any, limit: int | None = None) -> str:

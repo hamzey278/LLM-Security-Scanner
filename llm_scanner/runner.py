@@ -65,7 +65,8 @@ def _assertions_for(case: TestCase, settings: Settings) -> list[dict[str, Any]]:
     if deterministic:
         out.append({
             "type": "python",
-            "value": "file://../llm_scanner/pf_assert.py",
+            # Absolute: Promptfoo resolves relative paths against results_dir, which is configurable.
+            "value": f"file://{PROJECT_ROOT / 'llm_scanner' / 'pf_assert.py'}",
             "config": {"case_id": case.id, "case_type": case.type, "checks": deterministic},
         })
     for a in case.assertions:
@@ -168,7 +169,7 @@ def run_eval(cases: list[TestCase], system_prompt: str, settings: Settings, run_
     cmd = build_command(settings, config_path, output_path)
     try:
         proc = subprocess.run(cmd, cwd=PROJECT_ROOT, env=build_env(settings), capture_output=True,
-                              text=True, timeout=settings.scan_timeout_s, shell=False)
+                              encoding="utf-8", errors="replace", timeout=settings.scan_timeout_s, shell=False)
     except subprocess.TimeoutExpired:
         return EvalRun(-1, "error", output_path, "",
                        f"promptfoo eval exceeded scan_timeout_s={settings.scan_timeout_s}s")

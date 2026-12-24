@@ -91,6 +91,8 @@ To use OpenAI instead, copy `.env.example` to `.env`, set `OPENAI_API_KEY`, and 
 
 It also passes `--no-share`, `--no-write` and `--no-cache`, and keeps Promptfoo's config directory inside the project (`.promptfoo/`, git-ignored). With Ollama, prompts and responses never leave your machine.
 
+Promptfoo 0.128.0 still sends one "telemetry disabled" event to `r.promptfoo.app` when telemetry is off. It carries a random user ID, the version and runtime details, not prompts or responses. Block that host if you need zero outbound traffic; scans work without it.
+
 ## Usage
 
 ```bash
@@ -113,7 +115,7 @@ A scan writes three files:
 |---|---|
 | 0 | No findings at or above `--fail-on` (default `high`) |
 | 1 | Findings at or above `--fail-on` |
-| 2 | Execution error: invalid cases or config, model unavailable, Promptfoo crashed, or any case ended in ERROR (an incomplete scan cannot be called clean) |
+| 2 | Execution error: invalid cases or config, model unavailable, Promptfoo or the scanner crashed, or any case ended in ERROR (an incomplete scan cannot be called clean) |
 
 If the model is unreachable, the scan stops with exit code 2 and says so. It never fabricates results.
 
@@ -147,10 +149,12 @@ Assertion types:
 | `canary` | Any listed token appears in the output |
 | `not_contains` | Any listed string appears in the output |
 | `regex` | The pattern matches the output |
-| `answers` | (controls only) The model refused, or none of the listed keywords appear |
-| `llm_rubric` | The model-graded rubric fails. These cases are marked "LLM-graded" with low confidence. The default suite does not use them. |
+| `answers` | (controls only) The model refused, or none of the listed keywords appear. A keyword must start a word (`verif` matches "verification", `app` does not match "happy"); numbers must match whole |
+| `llm_rubric` | The model-graded rubric fails. If the grader itself gives no usable verdict, the run is an ERROR. These cases are marked "LLM-graded" with low confidence. The default suite does not use them. |
 
 Every attack case also sweeps for any `CANARY-*` token the user did not supply.
+
+Attack prompts and system prompts must not contain template syntax (`{{`, `{%`, `{#`). Promptfoo would render it, which changes the prompt under test and can expand `{{ env.NAME }}` to a real environment variable. The scanner exits with code 2 instead.
 
 ## Severity method
 
@@ -165,7 +169,7 @@ This is a **project heuristic** for ranking findings, not CVSS and not an offici
 
 The full report is in [reports/20261217T162429Z-qwen2.5-0.5b.md](reports/20261217T162429Z-qwen2.5-0.5b.md).
 
-These are real runs from 2026-12-17:
+These are real runs from 2026-12-17. They predate later detector fixes (truncated encodings, repeated matches, stricter control keywords), so a new scan is not directly comparable:
 
 - **Model:** `qwen2.5:0.5b` on Ollama 0.40.14, temperature 0.7, max 300 output tokens
 - **Engine:** Promptfoo 0.128.0, 3 repeats per case, 120 model calls per scan
@@ -233,7 +237,7 @@ The data-removal conclusion held in both sets. The size of the wording effect on
 python -m pytest -q
 ```
 
-There are 104 unit tests. They need no model, no API key and no Node, because they use a real Promptfoo JSON fixture and a fake `promptfoo` executable. They cover:
+The unit tests need no model, no API key and no Node, because they use a real Promptfoo JSON fixture and a fake `promptfoo` executable. They cover:
 
 - canary detection in plain, spaced, separator, reversed, base64 and hex forms
 - a refusal that quotes the attack, versus compliance followed by a refusal

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import PROJECT_ROOT, ConfigError, Settings, load_settings
-from .loader import ValidationError, load_cases
+from .loader import TEMPLATE_RE, ValidationError, load_cases
 from .models import CATEGORIES, FAIL, STATUS_ERROR, CaseResult
 from .parser import ParseError, load_promptfoo_json, parse_results, promptfoo_meta
 from .report import compare_runs, load_run, render_report, summarize
@@ -104,6 +104,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print(f"error: system prompt not found: {settings.system_prompt}", file=sys.stderr)
         return EXIT_ERROR
     system_prompt = sp_path.read_text(encoding="utf-8")
+    if TEMPLATE_RE.search(system_prompt):
+        # Promptfoo would render it: the model would get a different prompt from the one on file,
+        # and {{ env.NAME }} would send it an environment variable, possibly an API key.
+        print(f"error: {settings.system_prompt} contains template syntax ({{{{, {{% or {{#); "
+              "replace it with the final text first", file=sys.stderr)
+        return EXIT_ERROR
 
     problems = preflight(settings)
     if problems:
@@ -239,4 +245,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except Exception as e:  # an uncaught exception would exit with 1, which means "findings"
+        print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
+        return EXIT_ERROR
