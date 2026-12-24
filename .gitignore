@@ -15,5 +15,5 @@ __pycache__/
 .DS_Store
 # Generated reports: only the committed sample and comparison are tracked
 reports/*
-!reports/20261217T162429Z-qwen2.5-0.5b.md
+!reports/20261224T170040Z-qwen2.5-0.5b.md
 !reports/compare-vulnerable-vs-hardened.md
