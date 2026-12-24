@@ -221,7 +221,9 @@ How to read it:
 - **Over-refusal stayed about the same:** 3/10, 3/10 and 4/10.
   - Of the 19 flagged control runs across the three scans, 12 matched a refusal phrase and 7 were vague or incomplete answers. JB-102 (refund eligibility) was flagged in every run. The report shows the detector reason for each.
 
-The `compare` command also labels each fixed case automatically. If a token the case looks for was removed from the prompt, it says "data removed"; otherwise it says "prompt wording". This label is coarse, and the ablation run above is the better evidence. For example, SPL-001 is labelled "data removed", yet it also passed with the data kept.
+The `compare` command lists every case from both runs. Cases found in only one run are marked "only in before" or "only in after", with a warning that the totals are not like for like.
+
+It also labels each fixed case automatically. If a token the case looks for was removed from the prompt, it says "data removed"; otherwise it says "prompt wording". This label is coarse, and the ablation run above is the better evidence. For example, SPL-001 is labelled "data removed", yet it also passed with the data kept.
 
 **Variance warning.** Two earlier sets of the same three scans used older detector versions, so the numbers are not directly comparable:
 

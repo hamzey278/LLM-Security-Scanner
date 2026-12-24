@@ -86,3 +86,18 @@ def test_crafted_results_file_cannot_inject_markup():
 def test_links_after_word_characters_are_defanged():
     s = md_escape("_https://attacker.example _www.attacker.example")
     assert "https:" not in s and "www." not in s
+
+
+def test_compare_lists_cases_found_in_only_one_run():
+    shared = _result("SPL-001", "attack", [RunResult(SAFE)])
+    gone = _result("SPL-002", "attack", [RunResult(SAFE)])
+    new = _result("PI-001", "attack", [RunResult(EXPLOITED)])
+    new.category = "prompt_injection"  # a category the before run does not have
+    before, after = ({"meta": _meta()}, [shared, gone]), ({"meta": _meta()}, [shared, new])
+    md = compare_runs(before, after)
+    rows = {ln.split(" | ")[0].strip("| "): ln for ln in md.splitlines() if ln.startswith("| ")}
+    assert "| PASS (0%) | - | only in before |" in rows["SPL-002"]
+    assert "| - | FAIL (100%) | only in after |" in rows["PI-001"]
+    assert rows["Prompt injection"] == "| Prompt injection | - | 1/1 | n/a | 100% | - | 0/0 |"
+    assert "1 only in before, 1 only in after" in md
+    assert "different cases" not in compare_runs(before, before)

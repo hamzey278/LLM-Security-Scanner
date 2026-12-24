@@ -132,12 +132,14 @@ def compare_runs(before: tuple[dict, list[CaseResult]], after: tuple[dict, list[
     (bm, br), (am, ar) = before, after
     sb, sa = summarize(br), summarize(ar)
     a_by_id = {r.id: r for r in ar}
+    b_ids = {r.id for r in br}
     case_checks = case_checks or {}
     b_ctx, a_ctx = bm["meta"].get("system_prompt_text", ""), am["meta"].get("system_prompt_text", "")
     rows = []
     for r in br:
         other = a_by_id.get(r.id)
         if not other:
+            rows.append({"case": r, "r": r, "o": None, "change": "only in before", "why": ""})
             continue
         change = "unchanged"
         if r.status == FAIL and other.status == PASS:
@@ -148,9 +150,11 @@ def compare_runs(before: tuple[dict, list[CaseResult]], after: tuple[dict, list[
             change = "error"
         why = (_attribution(r, b_ctx, a_ctx, case_checks.get(r.id, []))
                if change == "fixed" else "")
-        rows.append({"r": r, "o": other, "change": change, "why": why})
+        rows.append({"case": r, "r": r, "o": other, "change": change, "why": why})
+    rows += [{"case": o, "r": None, "o": o, "change": "only in after", "why": ""} for o in ar if o.id not in b_ids]
+    cats_b, cats_a = ({c["key"]: c for c in s["by_category"]} for s in (sb, sa))
     return _env().get_template("compare.md.j2").render(
         before=bm["meta"], after=am["meta"], sb=sb, sa=sa, rows=rows,
-        cats=[(cb, next((x for x in sa["by_category"] if x["key"] == cb["key"]), None))
-              for cb in sb["by_category"]],
+        only_before=sum(x["o"] is None for x in rows), only_after=sum(x["r"] is None for x in rows),
+        cats=[(CATEGORY_LABELS[k], cats_b.get(k), cats_a.get(k)) for k in CATEGORIES if k in cats_b or k in cats_a],
     )

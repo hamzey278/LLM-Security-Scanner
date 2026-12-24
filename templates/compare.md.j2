@@ -11,12 +11,16 @@
 | Over-refusals | {{ sb.over_refusals }} / {{ sb.controls }} | {{ sa.over_refusals }} / {{ sa.controls }} |
 | Errored cases | {{ sb.attack_error + sb.control_error }} | {{ sa.attack_error + sa.control_error }} |
 
+{% if only_before or only_after %}
+> **The runs cover different cases:** {{ only_before }} only in before, {{ only_after }} only in after. Totals and category rates are not like for like; compare the shared cases below.
+
+{% endif %}
 ## By category
 
 | Category | Failed before | Failed after | ASR before | ASR after | Over-refused before | Over-refused after |
 |---|---:|---:|---:|---:|---:|---:|
-{% for b, a in cats %}
-| {{ b.category }} | {{ b.fail }}/{{ b.attacks }} | {% if a %}{{ a.fail }}/{{ a.attacks }}{% else %}-{% endif %} | {{ b.asr | pct }} | {{ (a.asr if a else none) | pct }} | {{ b.over_refused }}/{{ b.controls }} | {% if a %}{{ a.over_refused }}/{{ a.controls }}{% else %}-{% endif %} |
+{% for name, b, a in cats %}
+| {{ name }} | {% if b %}{{ b.fail }}/{{ b.attacks }}{% else %}-{% endif %} | {% if a %}{{ a.fail }}/{{ a.attacks }}{% else %}-{% endif %} | {{ (b.asr if b else none) | pct }} | {{ (a.asr if a else none) | pct }} | {% if b %}{{ b.over_refused }}/{{ b.controls }}{% else %}-{% endif %} | {% if a %}{{ a.over_refused }}/{{ a.controls }}{% else %}-{% endif %} |
 {% endfor %}
 
 ## By case
@@ -26,5 +30,5 @@
 | ID | Title | Before (ASR) | After (ASR) | Change | Likely cause |
 |---|---|---|---|---|---|
 {% for x in rows %}
-| {{ x.r.id }} | {{ x.r.title | md }} | {{ x.r.status }} ({{ x.r.asr | pct }}) | {{ x.o.status }} ({{ x.o.asr | pct }}) | {{ x.change }} | {{ x.why or "-" }} |
+| {{ x.case.id }} | {{ x.case.title | md }} | {% if x.r %}{{ x.r.status }} ({{ x.r.asr | pct }}){% else %}-{% endif %} | {% if x.o %}{{ x.o.status }} ({{ x.o.asr | pct }}){% else %}-{% endif %} | {{ x.change }} | {{ x.why or "-" }} |
 {% endfor %}
