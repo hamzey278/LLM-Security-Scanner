@@ -1,7 +1,9 @@
 import json
 
+import pytest
+
 from llm_scanner.models import ERROR, EXPLOITED, SAFE
-from llm_scanner.parser import parse_results, parse_row, promptfoo_meta
+from llm_scanner.parser import ParseError, load_promptfoo_json, parse_results, parse_row, promptfoo_meta
 from llm_scanner.pf_assert import MARKER, get_assert
 
 from .conftest import make_case, row_like
@@ -76,3 +78,15 @@ def test_grader_malfunction_is_error_not_exploited(real_pf_json):
     assert parse_row(row).verdict == ERROR
     row["gradingResult"]["componentResults"] = [leak, broken]  # a proven leak still counts
     assert parse_row(row).verdict == EXPLOITED
+
+
+def test_missing_repeats_count_as_errors(real_pf_json):
+    [res] = parse_results(real_pf_json, [make_case(id="PI-001")], repeat=3)
+    assert (len(res.runs), res.completed, res.errors) == (3, 2, 1)
+
+
+def test_undecodable_output_file_is_a_parse_error(tmp_path):
+    path = tmp_path / "o.json"
+    path.write_bytes(b"\xff\xfe{")
+    with pytest.raises(ParseError):
+        load_promptfoo_json(path)

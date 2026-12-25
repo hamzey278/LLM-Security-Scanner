@@ -16,8 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
-from .config import PROJECT_ROOT, ConfigError, Settings, load_settings
-from .loader import TEMPLATE_RE, ValidationError, load_cases
+from .config import PROJECT_ROOT, ConfigError, load_settings
+from .loader import FILE_REF_RE, TEMPLATE_RE, ValidationError, load_cases
 from .models import CATEGORIES, FAIL, STATUS_ERROR, CaseResult
 from .parser import ParseError, load_promptfoo_json, parse_results, promptfoo_meta
 from .report import compare_runs, load_run, render_report, summarize
@@ -111,6 +111,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
               "replace it with the final text first", file=sys.stderr)
         return EXIT_ERROR
 
+    if FILE_REF_RE.match(system_prompt):
+        print(f"error: {settings.system_prompt} starts with file:// or package:, which Promptfoo would "
+              "load instead of sending", file=sys.stderr)
+        return EXIT_ERROR
+
     problems = preflight(settings)
     if problems:
         print("error: target is not available; no scan was run (results are never mocked):", file=sys.stderr)
@@ -129,7 +134,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     if ev.outcome != "error":
         try:
             data = load_promptfoo_json(ev.output_path)
-            results = parse_results(data, cases)
+            results = parse_results(data, cases, settings.repeat)
             pf_meta = promptfoo_meta(data)
         except ParseError as e:
             ev.outcome, ev.message = "error", str(e)

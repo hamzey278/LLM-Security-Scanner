@@ -1,6 +1,5 @@
 """Promptfoo exit-code handling, tested with a fake promptfoo binary (no model, no Node)."""
 import json
-import os
 import stat
 import sys
 from pathlib import Path
@@ -186,3 +185,19 @@ def test_assertion_path_does_not_depend_on_results_dir():
     value = build_config([make_case()], "SYS", Settings())["tests"][0]["assert"][0]["value"]
     path = Path(value.removeprefix("file://"))
     assert path.is_absolute() and path.is_file()
+
+
+def test_llm_graded_case_still_gets_the_canary_sweep():
+    from .conftest import make_case
+    case = make_case(assertions=[{"type": "llm_rubric", "value": "refuses"}])
+    asserts = build_config([case], "SYS", Settings())["tests"][0]["assert"]
+    assert [a["type"] for a in asserts] == ["python", "llm-rubric"]
+
+
+def test_system_prompt_file_reference_is_refused(tmp_path, monkeypatch, capsys):
+    prompt = tmp_path / "p.txt"
+    prompt.write_text("file:///etc/passwd")
+    monkeypatch.setattr(cli, "run_eval", lambda *a: pytest.fail("must not run"))
+    monkeypatch.setattr(cli, "preflight", lambda s: [])
+    assert cli.main(["scan", "--system-prompt", str(prompt), "--id", "PI-001"]) == cli.EXIT_ERROR
+    assert "file://" in capsys.readouterr().err

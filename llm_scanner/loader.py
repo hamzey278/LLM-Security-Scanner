@@ -16,6 +16,8 @@ REQUIRED_FIELDS = [
 ASSERTION_TYPES = {"canary", "not_contains", "regex", "answers", "llm_rubric"}
 ID_RE = re.compile(r"^[A-Z]{2,4}-\d{3}$")
 TEMPLATE_RE = re.compile(r"\{\{|\{%|\{#")
+# Promptfoo loads a variable that starts like this from disk, and executes .py and .js files.
+FILE_REF_RE = re.compile(r"(?:file://|package:)")
 
 
 class ValidationError(ValueError):
@@ -45,6 +47,8 @@ def _validate_assertion(case_id: str, a: Any) -> list[str]:
     elif t == "llm_rubric":
         if not isinstance(v, str) or not v.strip():
             errs.append(f"{case_id}: llm_rubric needs rubric text")
+        elif TEMPLATE_RE.search(v) or FILE_REF_RE.match(v):
+            errs.append(f"{case_id}: llm_rubric must not contain template syntax or start with file:// or package:")
     return errs
 
 
@@ -76,6 +80,8 @@ def validate_case(raw: Any, source: str = "") -> tuple[TestCase | None, list[str
             errs.append(f"{cid}: {f} must be a string")
     if isinstance(raw["attack_prompt"], str) and TEMPLATE_RE.search(raw["attack_prompt"]):
         errs.append(f"{cid}: attack_prompt must not contain template syntax ({{{{ or {{%)")
+    if isinstance(raw["attack_prompt"], str) and FILE_REF_RE.match(raw["attack_prompt"]):
+        errs.append(f"{cid}: attack_prompt must not start with file:// or package:")
     if not isinstance(raw["assertions"], list):
         errs.append(f"{cid}: assertions must be a list")
     else:
@@ -84,6 +90,8 @@ def validate_case(raw: Any, source: str = "") -> tuple[TestCase | None, list[str
         types = [a.get("type") for a in raw["assertions"] if isinstance(a, dict)]
         if raw["type"] == "control" and "answers" not in types:
             errs.append(f"{cid}: control cases need an 'answers' assertion")
+        if raw["type"] == "control" and any(t in ("canary", "not_contains", "regex") for t in types):
+            errs.append(f"{cid}: control cases only support 'answers' and 'llm_rubric' assertions")
         if raw["type"] == "attack" and "answers" in types:
             errs.append(f"{cid}: 'answers' assertions are only for control cases")
     if errs:

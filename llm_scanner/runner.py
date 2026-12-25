@@ -34,11 +34,6 @@ PRIVACY_ENV = {
 
 EXIT_OK = 0
 EXIT_TEST_FAILURES = 100   # promptfoo: at least one test failed or errored
-EXIT_ERROR = 1
-
-
-class ExecutionError(RuntimeError):
-    pass
 
 
 @dataclass
@@ -61,14 +56,13 @@ def classify_exit_code(code: int) -> str:
 
 def _assertions_for(case: TestCase, settings: Settings) -> list[dict[str, Any]]:
     deterministic = [a for a in case.assertions if a["type"] != "llm_rubric"]
-    out: list[dict[str, Any]] = []
-    if deterministic:
-        out.append({
-            "type": "python",
-            # Absolute: Promptfoo resolves relative paths against results_dir, which is configurable.
-            "value": f"file://{PROJECT_ROOT / 'llm_scanner' / 'pf_assert.py'}",
-            "config": {"case_id": case.id, "case_type": case.type, "checks": deterministic},
-        })
+    # Always present, even without deterministic checks: it also runs the canary sweep.
+    out: list[dict[str, Any]] = [{
+        "type": "python",
+        # Absolute: Promptfoo resolves relative paths against results_dir, which is configurable.
+        "value": f"file://{PROJECT_ROOT / 'llm_scanner' / 'pf_assert.py'}",
+        "config": {"case_id": case.id, "case_type": case.type, "checks": deterministic},
+    }]
     for a in case.assertions:
         if a["type"] == "llm_rubric":
             out.append({"type": "llm-rubric", "value": a["value"],
@@ -118,15 +112,6 @@ def build_command(settings: Settings, config_path: Path, output_path: Path) -> l
         "--no-table", "--no-progress-bar",
         "-j", str(settings.concurrency),
     ]
-
-
-def promptfoo_version(settings: Settings) -> str:
-    try:
-        r = subprocess.run([str(settings.path(settings.promptfoo_bin)), "--version"],
-                           capture_output=True, text=True, timeout=60, env=build_env(settings))
-        return r.stdout.strip().splitlines()[-1] if r.returncode == 0 and r.stdout.strip() else "unknown"
-    except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
 
 
 def preflight(settings: Settings) -> list[str]:

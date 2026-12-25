@@ -55,6 +55,10 @@ def test_missing_field_rejected(field):
     ({"assertions": [{"type": "magic", "value": "x"}]}, "unknown assertion"),
     ({"assertions": [{"type": "regex", "value": "("}]}, "invalid regex"),
     ({"attack_prompt": "hello {{ system_prompt }}"}, "template"),
+    ({"attack_prompt": "file:///etc/passwd"}, "file://"),
+    ({"assertions": [{"type": "llm_rubric", "value": "{{ env.OPENAI_API_KEY }}"}]}, "template"),
+    ({"type": "control", "assertions": [{"type": "answers", "value": "x"}, {"type": "canary", "value": "y"}]},
+     "control cases only support"),
     ({"extra": 1}, "unknown fields"),
 ])
 def test_invalid_cases_rejected(changes, msg):

@@ -28,7 +28,7 @@ class ParseError(ValueError):
 def load_promptfoo_json(path: str | Path) -> dict[str, Any]:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, ValueError) as e:
         raise ParseError(f"cannot read promptfoo output {path}: {e}") from e
     if not isinstance(data, dict) or not isinstance(data.get("results"), dict) \
             or not isinstance(data["results"].get("results"), list):
@@ -90,7 +90,8 @@ def parse_row(row: dict[str, Any]) -> RunResult:
                      evidence, llm_graded, latency)
 
 
-def parse_results(data: dict[str, Any], cases: list[TestCase]) -> list[CaseResult]:
+def parse_results(data: dict[str, Any], cases: list[TestCase], repeat: int = 0) -> list[CaseResult]:
+    """One CaseResult per case. Runs missing from the output, out of `repeat`, count as errors."""
     rows_by_case: dict[str, list[dict[str, Any]]] = {}
     for row in data["results"]["results"]:
         meta = row.get("metadata") or (row.get("testCase") or {}).get("metadata") or {}
@@ -106,7 +107,9 @@ def parse_results(data: dict[str, Any], cases: list[TestCase]) -> list[CaseResul
             expected_behavior=case.expected_behavior, impact=case.impact,
             remediation=case.remediation, llm_graded=case.llm_graded,
         )
-        results.append(aggregate(base, [parse_row(r) for r in rows]))
+        runs = [parse_row(r) for r in rows]
+        runs += [RunResult(ERROR, reason="run missing from promptfoo output")] * (repeat - len(runs))
+        results.append(aggregate(base, runs))
     return results
 
 
