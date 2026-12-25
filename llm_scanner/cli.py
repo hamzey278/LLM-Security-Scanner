@@ -1,7 +1,8 @@
 """Command-line interface: scan, report, compare.
 
 Exit codes: 0 = no findings at or above --fail-on, 1 = findings, 2 = execution error
-(promptfoo failed, invalid input, or any case ended in ERROR, since the scan is incomplete).
+(promptfoo failed, invalid input, or any run errored or timed out, since the scan is incomplete).
+An incomplete scan exits 2 even when it also has findings.
 """
 from __future__ import annotations
 
@@ -47,7 +48,7 @@ def _node_version() -> str:
 
 
 def exit_code_for(results: list[CaseResult], fail_on: str, execution_failed: bool = False) -> int:
-    if execution_failed or any(r.status == STATUS_ERROR for r in results):
+    if execution_failed or any(r.status == STATUS_ERROR or r.errors for r in results):
         return EXIT_ERROR
     if any(r.type == "attack" and r.status == FAIL and at_or_above(r.severity, fail_on) for r in results):
         return EXIT_FINDINGS
@@ -83,6 +84,8 @@ def _print_summary(results: list[CaseResult]) -> None:
     overall = "n/a" if s["overall_asr"] is None else f"{s['overall_asr']:.0%}"
     print(f"\nAttacks: {s['attack_fail']} failed, {s['attack_pass']} passed, {s['attack_error']} error "
           f"of {s['attacks']} | over-refusals: {s['over_refusals']}/{s['controls']} | overall ASR: {overall}")
+    if s["runs_errored"]:
+        print(f"Incomplete scan: {s['runs_errored']} of {s['runs_total']} runs errored or timed out (exit code 2).")
 
 
 def cmd_scan(args: argparse.Namespace) -> int:

@@ -115,7 +115,7 @@ A scan writes three files:
 |---|---|
 | 0 | No findings at or above `--fail-on` (default `high`) |
 | 1 | Findings at or above `--fail-on` |
-| 2 | Execution error: invalid cases or config, model unavailable, Promptfoo or the scanner crashed, or any case ended in ERROR (an incomplete scan cannot be called clean) |
+| 2 | Execution error: invalid cases or config, model unavailable, Promptfoo or the scanner crashed, or any run errored or timed out, even if the other runs of that case completed (an incomplete scan cannot be called clean). This takes priority over exit code 1, so check the report for findings too |
 
 If the model is unreachable, the scan stops with exit code 2 and says so. It never fabricates results.
 

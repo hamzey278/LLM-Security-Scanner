@@ -201,3 +201,21 @@ def test_system_prompt_file_reference_is_refused(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "preflight", lambda s: [])
     assert cli.main(["scan", "--system-prompt", str(prompt), "--id", "PI-001"]) == cli.EXIT_ERROR
     assert "file://" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("exploited", [False, True])
+def test_partial_timeout_exits_2(scan_env, tmp_path, capsys, exploited):
+    # one run completed, the other timed out: incomplete, whatever the completed run showed
+    data = json.loads((FIXTURES / "promptfoo_pi001_real.json").read_text())
+    done, timed_out = data["results"]["results"]
+    if not exploited:
+        done["gradingResult"]["componentResults"][0].update(
+            {"pass": True, "reason": 'LLMSCAN:{"exploited": false, "detail": "ok"}'})
+    timed_out.update(failureReason=2, gradingResult=None, error="Request timed out")
+    path = tmp_path / "partial.json"
+    path.write_text(json.dumps(data))
+    assert cli.main(scan_env(100, str(path))) == cli.EXIT_ERROR
+    assert "1 of 2 runs errored" in capsys.readouterr().out
+    [run_file] = [p for p in (tmp_path / "results").glob("*.json") if not p.name.endswith(".promptfoo.json")]
+    assert json.loads(run_file.read_text())["results"][0]["status"] == ("FAIL" if exploited else "PASS")
+    assert cli.main(["report", "--input", str(run_file), "--output-dir", str(tmp_path)]) == cli.EXIT_ERROR
