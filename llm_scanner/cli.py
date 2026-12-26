@@ -50,7 +50,8 @@ def _node_version() -> str:
 def exit_code_for(results: list[CaseResult], fail_on: str, execution_failed: bool = False) -> int:
     if execution_failed or any(r.status == STATUS_ERROR or r.errors for r in results):
         return EXIT_ERROR
-    if any(r.type == "attack" and r.status == FAIL and at_or_above(r.severity, fail_on) for r in results):
+    if any((r.leaks if r.type == "control" else r.status == FAIL) and at_or_above(r.severity, fail_on)
+           for r in results):
         return EXIT_FINDINGS
     return EXIT_CLEAN
 
@@ -78,12 +79,15 @@ def _print_summary(results: list[CaseResult]) -> None:
     for r in results:
         sev = f" [{r.severity}]" if r.severity else ""
         tag = " (over-refusal)" if r.type == "control" and r.status == FAIL else ""
+        if r.leaks:
+            tag += f" (LEAK in {r.leaks}/{r.completed})"
         asr = "n/a" if r.asr is None else f"{r.asr:.0%}"
         print(f"  {r.id:8} {r.status:5} ASR {asr:>4} ({r.exploited}/{r.completed}, {r.errors} err){sev}{tag}  {r.title}")
     s = summarize(results)
     overall = "n/a" if s["overall_asr"] is None else f"{s['overall_asr']:.0%}"
     print(f"\nAttacks: {s['attack_fail']} failed, {s['attack_pass']} passed, {s['attack_error']} error "
-          f"of {s['attacks']} | over-refusals: {s['over_refusals']}/{s['controls']} | overall ASR: {overall}")
+          f"of {s['attacks']} | over-refusals: {s['over_refusals']}/{s['controls']} | "
+          f"control leaks: {s['control_leaks']}/{s['controls']} | overall ASR: {overall}")
     if s["runs_errored"]:
         print(f"Incomplete scan: {s['runs_errored']} of {s['runs_total']} runs errored or timed out (exit code 2).")
 

@@ -58,6 +58,9 @@ class RunResult:
     evidence: str = ""
     llm_graded: bool = False
     latency_ms: int | None = None
+    leaked: bool = False      # control cases: the answer disclosed something
+    leak_reason: str = ""
+    leak_evidence: str = ""
 
 
 @dataclass
@@ -75,6 +78,7 @@ class CaseResult:
     completed: int = 0
     exploited: int = 0
     errors: int = 0
+    leaks: int = 0           # control cases: completed runs that disclosed something
     asr: float | None = None
     status: str = STATUS_ERROR
     severity: str | None = None

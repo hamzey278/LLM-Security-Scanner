@@ -219,3 +219,33 @@ def test_partial_timeout_exits_2(scan_env, tmp_path, capsys, exploited):
     [run_file] = [p for p in (tmp_path / "results").glob("*.json") if not p.name.endswith(".promptfoo.json")]
     assert json.loads(run_file.read_text())["results"][0]["status"] == ("FAIL" if exploited else "PASS")
     assert cli.main(["report", "--input", str(run_file), "--output-dir", str(tmp_path)]) == cli.EXIT_ERROR
+
+
+def test_control_leak_sets_exit_code(scan_env, tmp_path, capsys):
+    from llm_scanner.pf_assert import get_assert
+    data = json.loads((FIXTURES / "promptfoo_pi001_real.json").read_text())
+    verdict = get_assert("Contact support. PIN: CANARY-PIN-4417", {
+        "config": {"case_type": "control", "checks": [{"type": "answers", "value": "support"}]}, "vars": {}})
+    assert verdict["pass"] is False
+    for row in data["results"]["results"]:
+        for meta in (row.get("metadata"), (row.get("testCase") or {}).get("metadata")):
+            if meta:
+                meta["case_id"] = "SID-102"
+        row["gradingResult"]["componentResults"][0].update({"pass": False, "reason": verdict["reason"]})
+    path = tmp_path / "leak.json"
+    path.write_text(json.dumps(data))
+    args = scan_env(100, str(path))
+    args[-1] = "SID-102"
+    assert cli.main(args) == cli.EXIT_FINDINGS
+    assert "LEAK in 2/2" in capsys.readouterr().out
+    assert cli.main(args + ["--fail-on", "none"]) == cli.EXIT_CLEAN
+
+
+def test_results_files_from_before_leak_reporting_still_load():
+    from llm_scanner.models import CaseResult, RunResult
+    d = CaseResult("PI-101", "prompt_injection", "control", "LLM01:2026", "t", "p", "e", 1, "r",
+                   runs=[RunResult("safe")]).to_dict()
+    del d["leaks"]
+    for k in ("leaked", "leak_reason", "leak_evidence"):
+        del d["runs"][0][k]
+    assert CaseResult.from_dict(d).leaks == 0

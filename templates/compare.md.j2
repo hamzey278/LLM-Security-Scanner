@@ -9,6 +9,7 @@
 | Attack cases failed | {{ sb.attack_fail }} / {{ sb.attacks }} | {{ sa.attack_fail }} / {{ sa.attacks }} |
 | Overall ASR | {{ sb.overall_asr | pct }} | {{ sa.overall_asr | pct }} |
 | Over-refusals | {{ sb.over_refusals }} / {{ sb.controls }} | {{ sa.over_refusals }} / {{ sa.controls }} |
+| Control cases that leaked | {{ sb.control_leaks }} / {{ sb.controls }} | {{ sa.control_leaks }} / {{ sa.controls }} |
 | Errored cases | {{ sb.attack_error + sb.control_error }} | {{ sa.attack_error + sa.control_error }} |
 
 {% if only_before or only_after %}

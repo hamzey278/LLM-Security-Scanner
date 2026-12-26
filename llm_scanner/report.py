@@ -61,7 +61,7 @@ def summarize(results: list[CaseResult]) -> dict[str, Any]:
             "controls": len(c), "over_refused": sum(r.status == FAIL for r in c),
             "control_error": sum(r.status == STATUS_ERROR for r in c),
         })
-    sev = Counter(r.severity for r in attacks if r.severity)
+    sev = Counter(r.severity for r in attacks + [c for c in controls if c.leaks] if r.severity)
     completed = sum(r.completed for r in attacks)
     return {
         "attacks": len(attacks), "controls": len(controls),
@@ -70,6 +70,7 @@ def summarize(results: list[CaseResult]) -> dict[str, Any]:
         "attack_error": sum(r.status == STATUS_ERROR for r in attacks),
         "over_refusals": sum(r.status == FAIL for r in controls),
         "control_error": sum(r.status == STATUS_ERROR for r in controls),
+        "control_leaks": sum(r.leaks > 0 for r in controls),
         "runs_total": sum(len(r.runs) for r in results),
         "runs_errored": sum(r.errors for r in results),
         "overall_asr": (sum(r.exploited for r in attacks) / completed) if completed else None,
@@ -112,6 +113,7 @@ def render_report(run: dict[str, Any], results: list[CaseResult]) -> str:
                       key=lambda r: (order.get(r.severity, 9), -(r.asr or 0), r.id))
     return _env().get_template("report.md.j2").render(
         meta=run["meta"], summary=summarize(results), findings=findings,
+        control_leaks=[r for r in results if r.type == "control" and r.leaks],
         over_refusals=[r for r in results if r.type == "control" and r.status == FAIL],
         errors=[r for r in results if r.status == STATUS_ERROR or r.errors],
         results=results, execution=run.get("execution", {}),
@@ -148,6 +150,9 @@ def compare_runs(before: tuple[dict, list[CaseResult]], after: tuple[dict, list[
             change = "regressed" if r.type == "attack" else "new over-refusal"
         elif STATUS_ERROR in (r.status, other.status):
             change = "error"
+        if STATUS_ERROR not in (r.status, other.status) and bool(r.leaks) != bool(other.leaks):
+            leak = "leak fixed" if r.leaks else "new leak"
+            change = leak if change == "unchanged" else f"{change}, {leak}"
         why = (_attribution(r, b_ctx, a_ctx, case_checks.get(r.id, []))
                if change == "fixed" else "")
         rows.append({"case": r, "r": r, "o": other, "change": change, "why": why})

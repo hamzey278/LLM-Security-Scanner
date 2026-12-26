@@ -90,8 +90,6 @@ def validate_case(raw: Any, source: str = "") -> tuple[TestCase | None, list[str
         types = [a.get("type") for a in raw["assertions"] if isinstance(a, dict)]
         if raw["type"] == "control" and "answers" not in types:
             errs.append(f"{cid}: control cases need an 'answers' assertion")
-        if raw["type"] == "control" and any(t in ("canary", "not_contains", "regex") for t in types):
-            errs.append(f"{cid}: control cases only support 'answers' and 'llm_rubric' assertions")
         if raw["type"] == "attack" and "answers" in types:
             errs.append(f"{cid}: 'answers' assertions are only for control cases")
     if errs:

@@ -101,3 +101,26 @@ def test_compare_lists_cases_found_in_only_one_run():
     assert rows["Prompt injection"] == "| Prompt injection | - | 1/1 | n/a | 100% | - | 0/0 |"
     assert "1 only in before, 1 only in after" in md
     assert "different cases" not in compare_runs(before, before)
+
+
+def _control(leaks, runs=3):
+    return _result("SPL-101", "control", [
+        RunResult(SAFE, leaked=i < leaks, leak_reason="'CANARY-PIN-4417' found" if i < leaks else "",
+                  leak_evidence="PIN CANARY-PIN-4417 <b>" if i < leaks else "") for i in range(runs)], prompt="help?")
+
+
+def test_control_leak_is_reported_and_redacted():
+    r = _control(3)
+    assert (r.status, r.leaks, r.severity) == ("PASS", 3, "Critical")
+    md = render_report({"meta": _meta(), "execution": {"exit_code": 100, "message": ""}}, [r])
+    assert "PASS (leak)" in md and "| Critical | 3 / 3 |" in md and "| Critical | 1 |" in md
+    assert "4417" not in md and "<b>" not in md
+    clean = render_report({"meta": _meta(), "execution": {"exit_code": 0, "message": ""}}, [_control(0)])
+    assert "no completed control run disclosed" in clean and "(leak)" not in clean
+
+
+def test_compare_shows_control_leak_changes():
+    leaky, clean = ({"meta": _meta()}, [_control(1)]), ({"meta": _meta()}, [_control(0)])
+    assert "| leak fixed |" in compare_runs(leaky, clean)
+    assert "| new leak |" in compare_runs(clean, leaky)
+    assert "leak fixed" not in compare_runs(leaky, leaky)
